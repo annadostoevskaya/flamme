@@ -1,0 +1,22 @@
+#! /bin/sh
+
+export PATH=/sbin:/usr/sbin:/bin:/usr/bin
+
+mkdir -m 0755 /dev && mkdir /dev/pts
+mkdir -m 0700 /root
+mkdir /sys && mkdir /proc && mkdir /tmp
+mkdir -p /var/lock
+
+mount -t sysfs -o nodev,noexec,nosuid sysfs /sys
+mount -t proc -o nodev,noexec,nosuid proc /proc
+mount -t devtmpfs -o nosuid,mode=0755 udev /dev
+mount -t devpts -o noexec,nosuid,gid=5,mode=0620 devpts /dev/pts
+mount -t tmpfs -o size=150M,nodev,nosuid,noatime none /tmp
+mount -t tmpfs -o size=10M,nodev,nosuid,noatime none /var/log
+mount -t tmpfs -o size=5M,nodev,nosuid,noatime none /var/run
+mount -t tmpfs -o size=5M,nodev,nosuid,noatime none /run
+
+modprobe i2c-mv64xxx || (echo "[/init] Failed to load i2c-mv64xxx driver" && sleep infinity)
+
+/bin/sh
+poweroff -f
