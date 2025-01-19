@@ -67,10 +67,10 @@ RUN apk update --no-cache \
 #   && make ENABLE_BACKTRACE=1 PLAT=sun50i_h6 DEBUG=0 bl31 -j32 CROSS_COMPILE=$TARGET_TRIPLET- \
 
 RUN cd /software/firmware \
-  && make -j`nproc` PLAT=sun50i_h6 bl31 CROSS_COMPILE=$TARGET_TRIPLET-
+  && make -j`nproc` PLAT=sun50i_h6 CROSS_COMPILE=$TARGET_TRIPLET- bl31
 
 RUN cd /software/bootloader \
-  &&  make -j`nproc` orangepi_3_lts_defconfig CROSS_COMPILE=$TARGET_TRIPLET- \
+  && make -j`nproc` orangepi_3_lts_defconfig CROSS_COMPILE=$TARGET_TRIPLET- \
   && make -j`nproc` CROSS_COMPILE=$TARGET_TRIPLET- SCP=/dev/null BL31=/software/firmware/build/sun50i_h6/release/bl31.bin
 
 RUN cd /software/kernel \
@@ -142,6 +142,8 @@ RUN --security=insecure mount DISK1.ISO /tmp && cp -rf /software/fs/root/* /tmp 
 RUN dd if=DISK1.ISO conv=notrunc oflag=append bs=1M seek=2 of=DISK.ISO
 
 RUN printf "o\nn\np\n1\n4096\n\nw\n\n" | fdisk DISK.ISO || true
+
+# ---
 
 FROM scratch
 
