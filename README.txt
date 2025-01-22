@@ -1,1 +1,3 @@
 # flamme-builder
+
+F.L.A.M.M.E. (Fast Lightweight Advanced Mobile Multi-Entertainment) is ...
