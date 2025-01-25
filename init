@@ -1,22 +1,20 @@
-#! /bin/sh
+#!/bin/busybox sh
 
-export PATH=/sbin:/usr/sbin:/bin:/usr/bin
+# Mount the /proc and /sys filesystems.
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
 
-mkdir -m 0755 /dev && mkdir /dev/pts
-mkdir -m 0700 /root
-mkdir /sys && mkdir /proc && mkdir /tmp
-mkdir -p /var/lock
+modprobe i2c-mv64xxx && sleep 2
 
-mount -t sysfs -o nodev,noexec,nosuid sysfs /sys
-mount -t proc -o nodev,noexec,nosuid proc /proc
-mount -t devtmpfs -o nosuid,mode=0755 udev /dev
-mount -t devpts -o noexec,nosuid,gid=5,mode=0620 devpts /dev/pts
-mount -t tmpfs -o size=150M,nodev,nosuid,noatime none /tmp
-mount -t tmpfs -o size=10M,nodev,nosuid,noatime none /var/log
-mount -t tmpfs -o size=5M,nodev,nosuid,noatime none /var/run
-mount -t tmpfs -o size=5M,nodev,nosuid,noatime none /run
+mount /dev/mmcblk0p1 /mnt/root
 
-modprobe i2c-mv64xxx || (echo "[/init] Failed to load i2c-mv64xxx driver" && sleep infinity)
+umount /proc
+umount /sys
+umount /dev
 
 /bin/sh
-poweroff -f
+
+exec chroot /mnt/root /bin/sh
+
+# poweroff -f

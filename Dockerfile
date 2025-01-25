@@ -89,7 +89,7 @@ RUN cd /software/busybox \
   && make -j`nproc` CROSS_COMPILE=$TARGET_TRIPLET-
 
 RUN mkdir -p /software/fs/ram && cd /software/fs/ram \
-  && mkdir -p bin lib lib64 sbin usr
+  && mkdir -p bin lib lib64 sbin usr sys dev proc mnt/root
 
 RUN cd /software/kernel \
   && make -j`nproc` ARCH=arm64 CROSS_COMPILE=$TARGET_TRIPLET- INSTALL_MOD_PATH=/software/fs/ram modules_install \
@@ -122,6 +122,8 @@ RUN apk update --no-cache \
 COPY --chmod=755 ./init /software/fs/ram/init
 COPY --chmod=644 ./boot.cmd /software/fs/root/boot
 
+RUN cd /software/fs && dos2unix ram/init root/boot/boot.cmd
+
 RUN cd /software/fs/ram \
   && find . | cpio -H newc -ov --owner root:root > ../initramfs.cpio \
   && cd .. && gzip initramfs.cpio \
@@ -141,6 +143,7 @@ RUN --security=insecure mount DISK1.ISO /tmp && cp -rf /software/fs/root/* /tmp 
 
 RUN dd if=DISK1.ISO conv=notrunc oflag=append bs=1M seek=2 of=DISK.ISO
 
+# TODO(annad): Change this part
 RUN printf "o\nn\np\n1\n4096\n\nw\n\n" | fdisk DISK.ISO || true
 
 # ---
