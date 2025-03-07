@@ -85,69 +85,85 @@ RUN cd /software/busybox \
   && make -j`nproc` CROSS_COMPILE=$TARGET_TRIPLET- defconfig \
   && sed -i 's/CONFIG_SHA1_HWACCEL=y/CONFIG_SHA1_HWACCEL=n/' .config \
   && sed -i 's/CONFIG_SHA256_HWACCEL=y/CONFIG_SHA256_HWACCEL=n/' .config \
-  && sed -i 's/CONFIG_PREFIX=".\/_install"/CONFIG_PREFIX="\/software\/fs\/ram"/' .config \
+  && sed -i 's/CONFIG_PREFIX=".\/_install"/CONFIG_PREFIX="\/software\/fs\/root"/' .config \
   && make -j`nproc` CROSS_COMPILE=$TARGET_TRIPLET-
 
-RUN mkdir -p /software/fs/ram && cd /software/fs/ram \
-  && mkdir -p bin lib lib64 sbin usr sys dev proc mnt/root
+RUN mkdir -p /software/fs/root && cd /software/fs/root \
+  && mkdir -p bin etc lib lib64 sbin usr sys dev proc mnt/root
+
+COPY --chmod=644 --chown=root ./etc/* /software/fs/root/etc
+RUN cd /software/fs/root/etc && dos2unix *
 
 RUN cd /software/kernel \
-  && make -j`nproc` ARCH=arm64 CROSS_COMPILE=$TARGET_TRIPLET- INSTALL_MOD_PATH=/software/fs/ram modules_install \
-  && make -j`nproc` ARCH=arm64 CROSS_COMPILE=$TARGET_TRIPLET- INSTALL_HDR_PATH=/software/fs/ram/usr headers_install
+  && make -j`nproc` ARCH=arm64 CROSS_COMPILE=$TARGET_TRIPLET- INSTALL_MOD_PATH=/software/fs/root modules_install \
+  && make -j`nproc` ARCH=arm64 CROSS_COMPILE=$TARGET_TRIPLET- INSTALL_HDR_PATH=/software/fs/root/usr headers_install
 
 RUN cd /software/glibc/build \
-  && make DESTDIR=/software/fs/ram install \
-  && cd /software/fs/ram && rm usr/lib64/*.a usr/lib64/*.o
+  && make DESTDIR=/software/fs/root install \
+  && cd /software/fs/root && rm usr/lib64/*.a usr/lib64/*.o
 
 RUN cd /software/busybox && make -j`nproc` CROSS_COMPILE=$TARGET_TRIPLET- install
 
-# NOTE(annad): Rootfs fork
-RUN cp -rf /software/fs/ram /software/fs/root \
-  && cd /software/fs/root && mkdir -p boot \
-  && cp -rf /software/kernel/arch/arm64/boot/Image /software/fs/root/boot \
-  && cp -rf /software/kernel/arch/arm64/boot/dts/allwinner/sun50i-h6-orangepi-3-lts.dtb /software/fs/root/boot
-
 # ---
 
-FROM alpine:3.20 AS assembler
+FROM multiarch/alpine:aarch64-v3.11 AS emulator
 
 WORKDIR /software
 
 COPY --from=builder /software/fs fs
 COPY --from=builder /software/bootloader/u-boot-sunxi-with-spl.bin bootloader/u-boot-sunxi-with-spl.bin
 
-RUN apk update --no-cache \
-  && apk add u-boot-tools e2fsprogs
+CMD ["sleep", "infinity"]
 
-COPY --chmod=755 ./init /software/fs/ram/init
-COPY --chmod=644 ./boot.cmd /software/fs/root/boot
-
-RUN cd /software/fs && dos2unix ram/init root/boot/boot.cmd
-
-RUN cd /software/fs/ram \
-  && find . | cpio -H newc -ov --owner root:root > ../initramfs.cpio \
-  && cd .. && gzip initramfs.cpio \
-  && mkimage -A arm -T ramdisk -n uInitrd -d initramfs.cpio.gz uInitrd
-
-RUN cd /software/fs/root/boot \
-  && mkimage -C none -A arm -T script -d boot.cmd boot.scr \
-  && cp /software/fs/uInitrd .
-
-RUN dd if=/dev/zero bs=1M count=2 of=DISK.ISO \
-  && dd conv=notrunc if=bootloader/u-boot-sunxi-with-spl.bin bs=1024 seek=8 of=DISK.ISO
-
-RUN dd if=/dev/zero bs=1M count=510 of=DISK1.ISO \
-  && mkfs.ext2 -L BOOT DISK1.ISO
-
-RUN --security=insecure mount DISK1.ISO /tmp && cp -rf /software/fs/root/* /tmp && umount /tmp
-
-RUN dd if=DISK1.ISO conv=notrunc oflag=append bs=1M seek=2 of=DISK.ISO
-
-# TODO(annad): Change this part
-RUN printf "o\nn\np\n1\n4096\n\nw\n\n" | fdisk DISK.ISO || true
-
-# ---
-
-FROM scratch
-
-COPY --from=assembler /software/DISK.ISO FLAMME.ISO
+# RUN chroot fs/root ls -al
+#
+# # NOTE(annad): Rootfs fork
+# RUN cp -rf /software/fs/ram /software/fs/root \
+#   && cd /software/fs/root && mkdir -p boot \
+#   && cp -rf /software/kernel/arch/arm64/boot/Image /software/fs/root/boot \
+#   && cp -rf /software/kernel/arch/arm64/boot/dts/allwinner/sun50i-h6-orangepi-3-lts.dtb /software/fs/root/boot
+#
+# # ---
+#
+# FROM alpine:3.20 AS assembler
+#
+# WORKDIR /software
+#
+# COPY --from=builder /software/fs fs
+# COPY --from=builder /software/bootloader/u-boot-sunxi-with-spl.bin bootloader/u-boot-sunxi-with-spl.bin
+#
+# RUN apk update --no-cache \
+#   && apk add u-boot-tools e2fsprogs
+#
+# COPY --chmod=755 ./init /software/fs/ram/init
+# COPY --chmod=644 ./boot.cmd /software/fs/root/boot
+#
+# RUN cd /software/fs && dos2unix ram/init root/boot/boot.cmd
+#
+# RUN cd /software/fs/ram \
+#   && find . | cpio -H newc -ov --owner root:root > ../initramfs.cpio \
+#   && cd .. && gzip initramfs.cpio \
+#   && mkimage -A arm -T ramdisk -n uInitrd -d initramfs.cpio.gz uInitrd
+#
+# RUN cd /software/fs/root/boot \
+#   && mkimage -C none -A arm -T script -d boot.cmd boot.scr \
+#   && cp /software/fs/uInitrd .
+#
+# RUN dd if=/dev/zero bs=1M count=2 of=DISK.ISO \
+#   && dd conv=notrunc if=bootloader/u-boot-sunxi-with-spl.bin bs=1024 seek=8 of=DISK.ISO
+#
+# RUN dd if=/dev/zero bs=1M count=510 of=DISK1.ISO \
+#   && mkfs.ext2 -L BOOT DISK1.ISO
+#
+# RUN --security=insecure mount DISK1.ISO /tmp && cp -rf /software/fs/root/* /tmp && umount /tmp
+#
+# RUN dd if=DISK1.ISO conv=notrunc oflag=append bs=1M seek=2 of=DISK.ISO
+#
+# # TODO(annad): Change this part
+# RUN printf "o\nn\np\n1\n4096\n\nw\n\n" | fdisk DISK.ISO || true
+#
+# # ---
+#
+# FROM scratch
+#
+# COPY --from=assembler /software/DISK.ISO FLAMME.ISO
